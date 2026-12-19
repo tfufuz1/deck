@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Tooly
+GenericName=Zwischenablage-Verlauf
+Comment=Zwischenablage-Verlauf für KDE Plasma 6 (Wayland)
+Exec=tooly
+Icon=edit-paste
+Terminal=false
+Categories=Utility;
+StartupNotify=false

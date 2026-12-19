@@ -1,0 +1,39 @@
+[package]
+name = "tooly"
+version = "0.1.0"
+description = "Tooly – Zwischenablage-Motor für ContextDeck Studio (KDE Plasma 6 / Wayland)"
+edition = "2021"
+rust-version = "1.85"
+
+[lib]
+name = "tooly_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tooly"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Fenster + Tray (Tray: StatusNotifierItem über libayatana-appindicator)
+tauri = { version = "2", features = ["tray-icon"] }
+# Zweite Instanz (z. B. `tooly --toggle` aus einem KDE-Kurzbefehl) reicht Argumente an die laufende weiter
+tauri-plugin-single-instance = "2"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["time", "sync"] }
+futures-util = "0.3"
+sha2 = "0.10"
+regex = "1"
+dirs = "5"
+
+# Zwischenablage unter Wayland: nutzt ext-data-control-v1 (KWin/Plasma 6) und
+# fällt auf wlr-data-control zurück. Ermöglicht MIME-Abfrage (für Passwortmanager-Hinweise)
+# und ist die Grundlage der Änderungserkennung.
+wl-clipboard-rs = "0.9"
+
+# XDG-Desktop-Portal: globale Kurzbefehle (org.freedesktop.portal.GlobalShortcuts)
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "global_shortcuts"] }
