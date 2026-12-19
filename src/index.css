@@ -1,0 +1,728 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/**
+ * ContextDeck Studio — Ergonomic Dual-Zone OKLCH Studio Theme
+ *
+ * Designed for calm visual hierarchy, unmistakable Zone A / Zone B spatial separation,
+ * recessed studio panel gutters, and crisp icon-first readability in Dark & Light modes.
+ */
+:root {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Light Mode Studio Surfaces (Recessed Desk + Crisp Elevated Panels) */
+  --bg-desk: oklch(0.945 0.006 252);
+  --bg-canvas: oklch(0.985 0.003 250);
+  --bg-surface: oklch(1 0 0);
+  --bg-surface-muted: oklch(0.962 0.005 250);
+  --bg-surface-hover: oklch(0.932 0.009 250);
+  --border-hairline: oklch(0.875 0.009 252);
+  --border-strong: oklch(0.77 0.015 252);
+  --text-primary: oklch(0.17 0.016 255);
+  --text-secondary: oklch(0.40 0.015 255);
+  --text-muted: oklch(0.54 0.012 255);
+  --shadow-panel: 0 1px 2px oklch(0.2 0.02 255 / 0.06), 0 8px 24px oklch(0.2 0.02 255 / 0.04);
+  --shadow-popover: 0 10px 30px oklch(0.15 0.02 255 / 0.14), 0 2px 6px oklch(0.15 0.02 255 / 0.08);
+
+  /* Zone A: Arbeitsbereich (Cool Sapphire-Cyan) */
+  --zone-a-accent: oklch(0.55 0.17 250);
+  --zone-a-accent-strong: oklch(0.47 0.19 250);
+  --zone-a-glow: oklch(0.62 0.17 240 / 0.16);
+  --zone-a-tint: oklch(0.955 0.024 250);
+  --zone-a-border: oklch(0.80 0.065 250);
+
+  /* Zone B: Agenten-Governance-Tresor (Warm Amber-Copper) */
+  --zone-b-accent: oklch(0.58 0.16 52);
+  --zone-b-accent-strong: oklch(0.48 0.17 48);
+  --zone-b-glow: oklch(0.66 0.16 55 / 0.18);
+  --zone-b-tint: oklch(0.96 0.032 62);
+  --zone-b-border: oklch(0.81 0.085 56);
+
+  /* Semantic Status */
+  --status-ok: oklch(0.54 0.16 148);
+  --status-warn: oklch(0.63 0.16 68);
+  --status-err: oklch(0.55 0.21 25);
+
+  /* High-Contrast Search Highlight (<mark>) */
+  --mark-bg: oklch(0.91 0.12 88);
+  --mark-text: oklch(0.20 0.04 55);
+  --mark-border: oklch(0.76 0.13 80);
+}
+
+.dark {
+  /* Dark Mode Studio Surfaces (Deep Obsidian Desk + Calibrated Slate Panels) */
+  --bg-desk: oklch(0.118 0.012 260);
+  --bg-canvas: oklch(0.152 0.013 258);
+  --bg-surface: oklch(0.184 0.014 258);
+  --bg-surface-muted: oklch(0.218 0.015 258);
+  --bg-surface-hover: oklch(0.258 0.018 258);
+  --border-hairline: oklch(0.275 0.016 258);
+  --border-strong: oklch(0.375 0.022 258);
+  --text-primary: oklch(0.945 0.008 250);
+  --text-secondary: oklch(0.75 0.012 250);
+  --text-muted: oklch(0.58 0.014 252);
+  --shadow-panel: 0 1px 0 oklch(1 0 0 / 0.03) inset, 0 10px 28px oklch(0.05 0.01 260 / 0.38);
+  --shadow-popover: 0 14px 36px oklch(0.04 0.01 260 / 0.58), 0 0 0 1px oklch(1 0 0 / 0.04) inset;
+
+  /* Zone A: Cool Sapphire-Cyan */
+  --zone-a-accent: oklch(0.66 0.155 248);
+  --zone-a-accent-strong: oklch(0.76 0.14 246);
+  --zone-a-glow: oklch(0.66 0.16 248 / 0.20);
+  --zone-a-tint: oklch(0.228 0.038 250);
+  --zone-a-border: oklch(0.41 0.095 248);
+
+  /* Zone B: Warm Amber-Copper */
+  --zone-b-accent: oklch(0.70 0.155 56);
+  --zone-b-accent-strong: oklch(0.80 0.14 62);
+  --zone-b-glow: oklch(0.70 0.16 56 / 0.22);
+  --zone-b-tint: oklch(0.228 0.042 54);
+  --zone-b-border: oklch(0.46 0.105 55);
+
+  /* Semantic Status */
+  --status-ok: oklch(0.70 0.16 148);
+  --status-warn: oklch(0.78 0.15 72);
+  --status-err: oklch(0.67 0.20 24);
+
+  /* High-Contrast Search Highlight (<mark>) */
+  --mark-bg: oklch(0.36 0.095 78);
+  --mark-text: oklch(0.96 0.04 90);
+  --mark-border: oklch(0.56 0.125 78);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    background-color: var(--bg-desk);
+    color: var(--text-primary);
+    overflow: hidden;
+  }
+
+  code,
+  pre,
+  textarea.code-editor,
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.search-hit-mark {
+  background-color: var(--mark-bg);
+  color: var(--mark-text);
+  box-shadow: inset 0 0 0 1px var(--mark-border);
+  border-radius: 3px;
+  padding: 0 2px;
+  font-weight: 600;
+}
+
+/* Flush Studio Pane Surface with crisp hairline discipline */
+.studio-panel {
+  background-color: var(--bg-surface);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+/* Tactile icon button micro-physics */
+.studio-icon-btn {
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease,
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.studio-icon-btn:hover:not(:disabled) {
+  background-color: var(--bg-surface-hover);
+}
+
+.studio-icon-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Crisp keyboard focus ring for all interactive controls */
+button:focus-visible,
+[role="button"]:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:not([data-live-block-editor="true"]):focus-visible {
+  outline: 2px solid var(--zone-a-accent);
+  outline-offset: 1px;
+}
+
+textarea[data-live-block-editor="true"]:focus-visible {
+  outline: none;
+}
+
+/* ==========================================================================
+   Obsidian-Style CodeMirror 6 Live Preview Editor
+   - Inactive lines render as serene, editorial Live Preview
+   - ONLY the cursor/selection line renders cleanly as normal raw text
+   ========================================================================== */
+
+.obsidian-cm-host {
+  --obs-active-line: oklch(0.55 0.14 250 / 0.055);
+  --obs-heading-1: oklch(0.24 0.06 250);
+  --obs-heading-2: oklch(0.32 0.07 248);
+  --obs-code-bg: oklch(0.958 0.006 252);
+  --obs-syn-key: oklch(0.45 0.13 250);
+  --obs-syn-str: oklch(0.47 0.13 152);
+  --obs-syn-num: oklch(0.50 0.15 48);
+  --obs-syn-bool: oklch(0.48 0.15 305);
+  --obs-syn-comment: oklch(0.56 0.015 252);
+  background-color: var(--bg-canvas);
+}
+
+.dark .obsidian-cm-host {
+  --obs-active-line: oklch(0.72 0.12 248 / 0.085);
+  --obs-heading-1: oklch(0.84 0.11 220);
+  --obs-heading-2: oklch(0.82 0.09 230);
+  --obs-code-bg: oklch(0.132 0.013 258);
+  --obs-syn-key: oklch(0.78 0.11 232);
+  --obs-syn-str: oklch(0.79 0.11 154);
+  --obs-syn-num: oklch(0.80 0.13 62);
+  --obs-syn-bool: oklch(0.78 0.13 305);
+  --obs-syn-comment: oklch(0.56 0.016 254);
+}
+
+.obsidian-cm-host[data-zone="governance"] {
+  --obs-active-line: oklch(0.66 0.14 55 / 0.075);
+}
+
+.obsidian-cm-host .cm-editor {
+  background-color: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.65;
+  height: 100%;
+  outline: none !important;
+}
+
+.obsidian-cm-host .cm-editor.cm-focused {
+  outline: none !important;
+}
+
+.obsidian-cm-host .cm-scroller {
+  font-family: inherit;
+  line-height: inherit;
+  overflow: visible;
+}
+
+.obsidian-cm-host .cm-content {
+  padding: 20px 28px 96px;
+  caret-color: var(--zone-a-accent);
+  min-height: 100%;
+}
+
+.obsidian-cm-host[data-zone="governance"] .cm-content {
+  caret-color: var(--zone-b-accent);
+}
+
+.obsidian-cm-host .cm-cursor,
+.obsidian-cm-host .cm-dropCursor {
+  border-left-color: var(--zone-a-accent);
+  border-left-width: 1.8px;
+}
+
+.obsidian-cm-host[data-zone="governance"] .cm-cursor {
+  border-left-color: var(--zone-b-accent);
+}
+
+.obsidian-cm-host .cm-selectionBackground,
+.obsidian-cm-host .cm-content ::selection {
+  background-color: oklch(0.62 0.15 248 / 0.24) !important;
+}
+
+.obsidian-cm-host .cm-line {
+  padding: 1.5px 8px;
+  border-radius: 5px;
+  transition: background-color 110ms ease;
+}
+
+/* ACTIVE CURSOR LINE: Whisper-subtle tint, crisp normal raw text, ZERO boxes */
+.obsidian-cm-host .cm-line.cm-obs-active-line {
+  background-color: var(--obs-active-line);
+  font-family: var(--font-sans);
+  font-size: 13.75px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.65;
+  letter-spacing: 0;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.obsidian-cm-host .cm-line.cm-obs-mono-line {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+/* Dimmed raw syntax markers on the active line (signature Obsidian polish) */
+.obsidian-cm-host .cm-obs-raw-token {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  opacity: 0.82;
+}
+
+.obsidian-cm-host .cm-obs-inline-code-raw {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  color: var(--zone-a-accent-strong);
+}
+
+.obsidian-cm-host .cm-obs-wikilink-raw,
+.obsidian-cm-host .cm-obs-extlink-raw {
+  color: var(--zone-a-accent-strong);
+}
+
+.obsidian-cm-host .cm-obs-xml-token-raw {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  color: var(--zone-a-accent-strong);
+}
+
+/* INACTIVE PREVIEW LINES: Headings */
+.obsidian-cm-host .cm-line.cm-obs-heading {
+  letter-spacing: -0.018em;
+}
+
+.obsidian-cm-host .cm-line.cm-obs-h1 {
+  font-size: 1.42rem;
+  font-weight: 700;
+  line-height: 1.32;
+  padding-top: 10px;
+  padding-bottom: 4px;
+  color: var(--obs-heading-1);
+}
+
+.obsidian-cm-host .cm-line.cm-obs-h2 {
+  font-size: 1.16rem;
+  font-weight: 700;
+  line-height: 1.38;
+  padding-top: 9px;
+  padding-bottom: 2px;
+  color: var(--obs-heading-2);
+}
+
+.obsidian-cm-host .cm-line.cm-obs-h3 {
+  font-size: 1.01rem;
+  font-weight: 600;
+  line-height: 1.45;
+  padding-top: 6px;
+  color: var(--text-primary);
+}
+
+.obsidian-cm-host .cm-line.cm-obs-h4 {
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* INACTIVE PREVIEW: Inline Typography */
+.obsidian-cm-host .cm-obs-strong {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.obsidian-cm-host .cm-obs-em {
+  font-style: italic;
+}
+
+.obsidian-cm-host .cm-obs-strike {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.obsidian-cm-host .cm-obs-highlight {
+  background-color: var(--mark-bg);
+  color: var(--mark-text);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+.obsidian-cm-host .cm-obs-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background-color: var(--obs-code-bg);
+  border: 1px solid var(--border-hairline);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--zone-a-accent-strong);
+}
+
+.obsidian-cm-host .cm-obs-wikilink {
+  color: var(--zone-a-accent-strong);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: oklch(0.66 0.14 248 / 0.38);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.obsidian-cm-host .cm-obs-wikilink:hover {
+  text-decoration-color: var(--zone-a-accent-strong);
+}
+
+.obsidian-cm-host .cm-obs-extlink {
+  color: var(--zone-a-accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.obsidian-cm-host .cm-obs-xml-inline {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  color: var(--zone-a-accent-strong);
+  background-color: var(--zone-a-tint);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+/* Lists & Interactive Checkboxes */
+.obsidian-cm-host .cm-obs-checkbox-wrap {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-right: 7px;
+  transform: translateY(-1px);
+}
+
+.obsidian-cm-host .cm-obs-checkbox {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--zone-a-accent);
+  border-radius: 3px;
+}
+
+.obsidian-cm-host .cm-line.cm-obs-task-done {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: oklch(0.55 0.02 252 / 0.55);
+}
+
+.obsidian-cm-host .cm-line.cm-obs-task-done .cm-obs-strong {
+  color: inherit;
+}
+
+.obsidian-cm-host .cm-obs-bullet {
+  display: inline-block;
+  margin-right: 8px;
+  color: var(--zone-a-accent);
+  font-weight: 700;
+}
+
+.obsidian-cm-host .cm-obs-list-num {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* Blockquotes & Obsidian Callouts */
+.obsidian-cm-host .cm-line.cm-obs-quote {
+  margin-left: 4px;
+  padding-left: 14px;
+  border-left: 1px solid var(--border-strong);
+  border-radius: 0;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.obsidian-cm-host .cm-line.cm-obs-callout-header {
+  background-color: var(--bg-surface-muted);
+  border-radius: 6px 6px 0 0;
+  padding: 6px 12px 2px;
+  margin-top: 6px;
+}
+
+.obsidian-cm-host .cm-line.cm-obs-callout-body {
+  background-color: var(--bg-surface-muted);
+  border-radius: 0;
+  padding: 2px 12px 5px;
+  color: var(--text-secondary);
+}
+
+.obsidian-cm-host .cm-obs-callout-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--zone-a-accent-strong);
+}
+
+.obsidian-cm-host .cm-obs-callout-title-tip {
+  color: var(--status-ok);
+}
+
+.obsidian-cm-host .cm-obs-callout-title-warn {
+  color: var(--status-warn);
+}
+
+.obsidian-cm-host .cm-obs-callout-title-danger {
+  color: var(--status-err);
+}
+
+/* Horizontal Rule */
+.obsidian-cm-host .cm-line.cm-obs-hr-line {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.obsidian-cm-host .cm-obs-hr-bar {
+  display: inline-block;
+  width: 100%;
+  height: 1px;
+  background-color: var(--border-hairline);
+  vertical-align: middle;
+}
+
+/* YAML Frontmatter Properties (Recessed Editorial Zone) */
+.obsidian-cm-host .cm-line.cm-obs-fm-open {
+  background-color: var(--obs-code-bg);
+  border-radius: 6px 6px 0 0;
+  padding: 6px 12px 2px;
+}
+
+.obsidian-cm-host .cm-obs-fm-header-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+.obsidian-cm-host .cm-line.cm-obs-fm-line {
+  background-color: var(--obs-code-bg);
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 1px 12px;
+}
+
+.obsidian-cm-host .cm-line.cm-obs-fm-close {
+  background-color: var(--obs-code-bg);
+  border-radius: 0 0 6px 6px;
+  padding: 2px 12px 6px;
+  margin-bottom: 8px;
+}
+
+.obsidian-cm-host .cm-obs-fm-close-bar {
+  display: inline-block;
+  width: 100%;
+  height: 1px;
+  background-color: var(--border-hairline);
+  opacity: 0.65;
+  vertical-align: middle;
+}
+
+.obsidian-cm-host .cm-obs-fm-key {
+  color: var(--obs-syn-key);
+  font-weight: 500;
+}
+
+.obsidian-cm-host .cm-obs-fm-punct {
+  color: var(--text-muted);
+}
+
+.obsidian-cm-host .cm-obs-fm-val {
+  color: var(--text-primary);
+}
+
+/* Fenced Code Blocks (Recessed Slate Surface) */
+.obsidian-cm-host .cm-line.cm-obs-code-open {
+  background-color: var(--obs-code-bg);
+  border-radius: 6px 6px 0 0;
+  padding: 5px 14px 2px;
+  margin-top: 6px;
+}
+
+.obsidian-cm-host .cm-obs-code-header-badge {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.obsidian-cm-host .cm-line.cm-obs-code-line {
+  background-color: var(--obs-code-bg);
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  padding: 0.5px 14px;
+}
+
+.obsidian-cm-host .cm-line.cm-obs-code-close {
+  background-color: var(--obs-code-bg);
+  border-radius: 0 0 6px 6px;
+  padding: 0 14px 5px;
+  margin-bottom: 6px;
+}
+
+.obsidian-cm-host .cm-obs-code-close-cap {
+  display: inline-block;
+  height: 2px;
+}
+
+/* GFM Tables */
+.obsidian-cm-host .cm-line.cm-obs-table-header {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text-primary);
+  padding-top: 4px;
+}
+
+.obsidian-cm-host .cm-line.cm-obs-table-sep {
+  line-height: 0.4;
+  padding-top: 1px;
+  padding-bottom: 3px;
+}
+
+.obsidian-cm-host .cm-obs-table-sep-bar {
+  display: inline-block;
+  width: 100%;
+  height: 1px;
+  background-color: var(--border-strong);
+  vertical-align: middle;
+}
+
+.obsidian-cm-host .cm-line.cm-obs-table-row {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.obsidian-cm-host .cm-obs-table-pipe {
+  color: var(--border-strong);
+  padding: 0 4px;
+}
+
+/* Semantic XML Prompt Sections (Clean, Unboxed, Obsidian-Harmonious) */
+.obsidian-cm-host .cm-line.cm-obs-xml-open {
+  padding-top: 8px;
+  padding-bottom: 2px;
+}
+
+.obsidian-cm-host .cm-line.cm-obs-xml-close {
+  padding-top: 1px;
+  padding-bottom: 6px;
+}
+
+.obsidian-cm-host .cm-line.cm-obs-xml-body {
+  padding-left: 16px;
+  color: var(--text-primary);
+}
+
+.obsidian-cm-host .cm-obs-xml-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--xml-chip-color, var(--zone-a-accent-strong));
+}
+
+.obsidian-cm-host .cm-obs-xml-chip-close {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.52;
+}
+
+.obsidian-cm-host .cm-obs-xml-chip-sep,
+.obsidian-cm-host .cm-obs-xml-chip-label {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* Syntax Token Colors (JSON / YAML / TOML / Code Blocks) */
+.obsidian-cm-host .cm-obs-syn-key {
+  color: var(--obs-syn-key);
+}
+
+.obsidian-cm-host .cm-obs-syn-string {
+  color: var(--obs-syn-str);
+}
+
+.obsidian-cm-host .cm-obs-syn-num {
+  color: var(--obs-syn-num);
+}
+
+.obsidian-cm-host .cm-obs-syn-bool {
+  color: var(--obs-syn-bool);
+  font-weight: 500;
+}
+
+.obsidian-cm-host .cm-obs-syn-comment {
+  color: var(--obs-syn-comment);
+  font-style: italic;
+}
+
+.obsidian-cm-host .cm-obs-toml-section {
+  color: var(--obs-heading-2);
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .obsidian-cm-host .cm-content {
+    padding: 14px 14px 72px;
+  }
+}
+
+/* Subtle popover & tooltip entrance */
+@keyframes studioPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(2px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.studio-popover {
+  animation: studioPopIn 120ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  box-shadow: var(--shadow-popover);
+}
+
+.studio-tooltip-surface {
+  box-shadow: var(--shadow-popover);
+}
+
+/* Hide all visible scrollbars while preserving smooth wheel, touch, and keyboard scrolling */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
