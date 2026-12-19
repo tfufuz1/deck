@@ -44,6 +44,16 @@ import {
   lintAgentConfig,
 } from './core/agentGovernance.ts';
 import { estimateTokensO200k, redactSecrets, scanForSecrets } from './core/aiAnalyzers.ts';
+import { tooly, type ToolyEntry, type ToolySkipReason } from './core/toolyBridge.ts';
+import {
+  copyOfMirroredDoc,
+  editsUserContent,
+  reconcileToolyDocs,
+  skipMessage,
+  toolyCopyDocId,
+  toolyEntryIdOf,
+} from './core/toolyModel.ts';
+import { useToolyEngine } from './core/useToolyEngine.ts';
 import {
   appendClipboardText,
   type CopyQueueEntry,
@@ -383,6 +393,52 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toastState]);
 
+  const handleToolyEntries = useCallback((entries: ToolyEntry[]) => {
+    setDocuments((prev) => reconcileToolyDocs(prev, entries));
+  }, []);
+
+  const handleToolySkipped = useCallback(
+    (reason: ToolySkipReason) => {
+      const msg = skipMessage(reason);
+      if (msg) showToast(msg);
+    },
+    [showToast],
+  );
+
+  const toolyEngine = useToolyEngine({
+    onEntries: handleToolyEntries,
+    onSkipped: handleToolySkipped,
+  });
+  const toolyCopyText = toolyEngine.copyText;
+  const toolyPinnedRef = useRef<Map<number, boolean>>(new Map());
+
+  useEffect(() => {
+    if (toolyEngine.loadError) {
+      showToast(`Zwischenablage-Motor nicht erreichbar: ${toolyEngine.loadError}`);
+    }
+  }, [toolyEngine.loadError, showToast]);
+
+  // Löschen und Anheften gespiegelter Einträge gehen an den Motor weiter.
+  useEffect(() => {
+    if (!toolyEngine.available) return;
+    const current = new Map<number, boolean>();
+    for (const d of documents) {
+      const entryId = toolyEntryIdOf(d.id);
+      if (entryId !== null) current.set(entryId, d.pinned);
+    }
+    const previous = toolyPinnedRef.current;
+    for (const entryId of previous.keys()) {
+      // Fehlt der Eintrag im Motor schon (z. B. verdrängt), ist das ohne Folgen.
+      if (!current.has(entryId)) void tooly.deleteEntry(entryId).catch(() => undefined);
+    }
+    for (const [entryId, pinned] of current) {
+      if (previous.has(entryId) && previous.get(entryId) !== pinned) {
+        void tooly.setPinned(entryId, pinned).catch(() => undefined);
+      }
+    }
+    toolyPinnedRef.current = current;
+  }, [documents, toolyEngine.available]);
+
   useEffect(() => {
     const root = document.documentElement;
     if (isDark) root.classList.add('dark');
@@ -392,7 +448,7 @@ export default function App() {
   useEffect(() => {
     try {
       const payload: PersistedState = {
-        documents,
+        documents: documents.filter((d) => toolyEntryIdOf(d.id) === null),
         folders,
         snippets,
         clipboardRules,
@@ -615,11 +671,26 @@ export default function App() {
 
   const persistDocUpdate = useCallback(
     (docId: DocId, updater: (d: DocumentRecord) => DocumentRecord) => {
-      setDocuments((prev) =>
-        prev.map((d) =>
-          d.id === docId ? { ...updater(d), updatedAt: new Date().toISOString() } : d,
-        ),
-      );
+      setDocuments((prev) => {
+        const now = new Date().toISOString();
+        const target = prev.find((d) => d.id === docId);
+        const entryId = target ? toolyEntryIdOf(target.id) : null;
+        if (!target || entryId === null) {
+          return prev.map((d) => (d.id === docId ? { ...updater(d), updatedAt: now } : d));
+        }
+        const updated = updater(target);
+        if (!editsUserContent(target, updated)) {
+          // Anheften und Format gelten für den Verlaufseintrag selbst.
+          return prev.map((d) => (d.id === docId ? { ...updated, updatedAt: now } : d));
+        }
+        // Inhaltsänderungen an einem Verlaufseintrag landen in einer eigenen Kopie.
+        const copyId = toolyCopyDocId(entryId);
+        const base = prev.find((d) => d.id === copyId) ?? copyOfMirroredDoc(target, copyId);
+        const copy = { ...updater(base), id: copyId, updatedAt: now };
+        return prev.some((d) => d.id === copyId)
+          ? prev.map((d) => (d.id === copyId ? copy : d))
+          : [copy, ...prev];
+      });
     },
     [],
   );
@@ -629,6 +700,10 @@ export default function App() {
       setDraftContent(nextText);
       if (!activeDoc) return;
       if (activeDoc.zone === 'workspace' || !settings.schreibschutzEnabled) {
+        const mirroredEntryId = toolyEntryIdOf(activeDoc.id);
+        if (mirroredEntryId !== null && nextText !== activeDoc.content) {
+          setActiveDocId(toolyCopyDocId(mirroredEntryId));
+        }
         persistDocUpdate(activeDoc.id, (d) => {
           const nextFormat =
             d.formatLocked || !settings.autoDetectFormat
@@ -670,6 +745,10 @@ export default function App() {
   const handleCopyText = useCallback(
     async (text: string, label: string) => {
       lastCopiedTextRef.current = text;
+      if (await toolyCopyText(text)) {
+        showToast(`„${label}“ kopiert.`);
+        return;
+      }
       try {
         await navigator.clipboard.writeText(text);
         showToast(`„${label}“ kopiert.`);
@@ -677,7 +756,7 @@ export default function App() {
         showToast(`„${label}“ zum Kopieren bereit.`);
       }
     },
-    [showToast],
+    [showToast, toolyCopyText],
   );
 
   // CopyQ Append-Copy: appends text onto the last copied clipboard payload
@@ -1280,6 +1359,11 @@ export default function App() {
         next.delete(id);
         return next;
       });
+      if (toolyEntryIdOf(removed.id) !== null) {
+        // Verlaufseinträge werden im Motor entfernt; ein lokales Rückgängig würde nicht greifen.
+        showToast(`„${removed.title}“ aus dem Verlauf entfernt.`);
+        return;
+      }
       showToast(`„${removed.title}“ gelöscht.`, {
         label: 'Rückgängig',
         onClick: () => {
@@ -2462,6 +2546,7 @@ export default function App() {
         {activeSection === 'settings' ? (
           <SettingsPage
             settings={settings}
+            toolyEngine={toolyEngine}
             onUpdateSettings={handleUpdateSettings}
             onResetSettings={handleResetSettings}
             documents={documents}

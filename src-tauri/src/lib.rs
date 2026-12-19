@@ -58,6 +58,7 @@ pub fn run() {
             commands::list_entries,
             commands::get_status,
             commands::copy_entry,
+            commands::copy_text,
             commands::delete_entry,
             commands::set_pinned,
             commands::clear_history,

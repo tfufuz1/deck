@@ -28,7 +28,7 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   formatExtensionsSummary,
   normalizePathPrefix,
@@ -47,9 +47,20 @@ import type {
   WorkspaceSettings,
 } from '../core/types.ts';
 import { StudioTooltip } from './StudioPrimitives.tsx';
+import type { ToolyEngine } from '../core/useToolyEngine.ts';
+import type { ToolySettings } from '../core/toolyBridge.ts';
+import {
+  createRule,
+  validateRuleDraft,
+  validateSettingsDraft,
+  TOOLY_LIMITS,
+  type RuleDraft,
+} from '../core/toolyModel.ts';
 
 interface SettingsPageProps {
   settings: WorkspaceSettings;
+  /** Anbindung an den Tooly-Motor. Fehlt die Prop oder ist nicht verfügbar, bleibt der Bereich verborgen. */
+  toolyEngine?: ToolyEngine;
   onUpdateSettings: (patch: Partial<WorkspaceSettings>) => void;
   onResetSettings: () => void;
   documents: DocumentRecord[];
@@ -157,8 +168,255 @@ function StudioSwitch({
   );
 }
 
+function ToolyNumberField({
+  label,
+  value,
+  min,
+  max,
+  unit,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  unit?: string;
+  onChange: (next: number) => void;
+}) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-[11px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+        {label}
+        {unit ? <span style={{ color: 'var(--text-muted)' }}> ({unit})</span> : null}
+      </span>
+      <input
+        type="number"
+        min={min}
+        max={max}
+        value={Number.isFinite(value) ? value : ''}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="rounded-md border px-2 py-1.5 text-xs"
+        style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--text-primary)' }}
+      />
+    </label>
+  );
+}
+
+function ToolyEngineSection({ engine }: { engine: ToolyEngine }) {
+  const remote = engine.settings;
+  const status = engine.status;
+  const [draft, setDraft] = useState<ToolySettings | null>(remote);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [ruleDraft, setRuleDraft] = useState<RuleDraft>({ name: '', pattern: '' });
+
+  // Nach jedem Speichern oder Nachladen den Entwurf auf den gespeicherten Stand setzen.
+  useEffect(() => {
+    setDraft(remote);
+  }, [remote]);
+
+  const apply = async (next: ToolySettings, okText: string) => {
+    const check = validateSettingsDraft(next);
+    if (check) {
+      setMessage({ tone: 'error', text: check });
+      return false;
+    }
+    setBusy(true);
+    const error = await engine.saveSettings(next);
+    setBusy(false);
+    setMessage(error ? { tone: 'error', text: error } : { tone: 'ok', text: okText });
+    return error === null;
+  };
+
+  if (!remote || !draft) {
+    return (
+      <section className="space-y-3">
+        <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+          Zwischenablage-Motor (Tooly)
+        </h2>
+        <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          {engine.loadError ? `Motor nicht erreichbar: ${engine.loadError}` : 'Motor wird geladen …'}
+        </p>
+      </section>
+    );
+  }
+
+  const watchingLabel = status?.watching
+    ? 'aktiv'
+    : remote.watchingEnabled
+      ? 'Fehler'
+      : 'pausiert';
+  const shortcutLabel = status?.shortcutBound
+    ? `aktiv${status.shortcutTriggerDescription ? ` (${status.shortcutTriggerDescription})` : ''}`
+    : 'inaktiv';
+
+  const toggleWatching = (next: boolean) => {
+    void apply({ ...remote, watchingEnabled: next }, next ? 'Überwachung aktiv.' : 'Überwachung pausiert.');
+  };
+
+  const toggleRule = (id: string, enabled: boolean) => {
+    const rules = remote.rules.map((r) => (r.id === id ? { ...r, enabled } : r));
+    void apply({ ...remote, rules }, 'Regel aktualisiert.');
+  };
+
+  const removeRule = (id: string) => {
+    const rules = remote.rules.filter((r) => r.id !== id);
+    void apply({ ...remote, rules }, 'Regel entfernt.');
+  };
+
+  const addRule = async () => {
+    const check = validateRuleDraft(ruleDraft);
+    if (check) {
+      setMessage({ tone: 'error', text: check });
+      return;
+    }
+    const rule = createRule(ruleDraft, remote.rules);
+    const ok = await apply({ ...remote, rules: [...remote.rules, rule] }, `Regel „${rule.name}“ hinzugefügt.`);
+    if (ok) setRuleDraft({ name: '', pattern: '' });
+  };
+
+  const fieldStyle = { backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' };
+
+  return (
+    <section className="space-y-4" data-testid="tooly-panel">
+      <div className="flex items-center gap-2 border-b pb-2" style={{ borderColor: 'var(--border-hairline)' }}>
+        <Clipboard className="h-4 w-4" style={{ color: 'var(--zone-a-accent-strong)' }} />
+        <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+          Zwischenablage-Motor (Tooly)
+        </h2>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="rounded-lg border px-3.5 py-2.5" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+          <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>Überwachung</div>
+          <div className="text-[11px]" style={{ color: status?.lastError ? 'var(--status-warn)' : 'var(--text-muted)' }}>
+            {watchingLabel}
+            {status?.lastError ? ` – ${status.lastError}` : status?.backend ? ` · ${status.backend}` : ''}
+          </div>
+        </div>
+        <div className="rounded-lg border px-3.5 py-2.5" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+          <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>Globaler Kurzbefehl</div>
+          <div className="text-[11px]" style={{ color: status?.shortcutError ? 'var(--status-warn)' : 'var(--text-muted)' }}>
+            {shortcutLabel}
+            {status?.shortcutError ? ` – ${status.shortcutError}` : ''}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+        <div>
+          <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>Überwachung aktiv</div>
+          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Kopierte Texte landen im Verlauf, solange die Überwachung läuft.</div>
+        </div>
+        <StudioSwitch checked={remote.watchingEnabled} onChange={toggleWatching} label="Überwachung aktiv" />
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <ToolyNumberField label="Abfrageintervall" unit="ms" value={draft.pollIntervalMs} min={TOOLY_LIMITS.pollIntervalMs.min} max={TOOLY_LIMITS.pollIntervalMs.max}
+          onChange={(v) => setDraft({ ...draft, pollIntervalMs: v })} />
+        <ToolyNumberField label="Verlaufsgröße" unit="Einträge" value={draft.maxEntries} min={TOOLY_LIMITS.maxEntries.min} max={TOOLY_LIMITS.maxEntries.max}
+          onChange={(v) => setDraft({ ...draft, maxEntries: v })} />
+        <ToolyNumberField label="Max. Eintragsgröße" unit="KB" value={Math.round(draft.maxEntryBytes / 1024)} min={1} max={TOOLY_LIMITS.maxEntryBytes.max / 1024}
+          onChange={(v) => setDraft({ ...draft, maxEntryBytes: Math.round(v * 1024) })} />
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-semibold" style={{ color: 'var(--text-primary)' }}>Kurzbefehl</span>
+          <input
+            type="text"
+            value={draft.shortcutTrigger}
+            onChange={(e) => setDraft({ ...draft, shortcutTrigger: e.target.value })}
+            placeholder="CTRL+ALT+V"
+            className="rounded-md border px-2 py-1.5 text-xs"
+            style={{ ...fieldStyle, color: 'var(--text-primary)' }}
+          />
+        </label>
+      </div>
+
+      <div className="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setDraft(remote)}
+          className="rounded-md border px-3 py-1.5 text-xs"
+          style={{ borderColor: 'var(--border-hairline)', color: 'var(--text-muted)' }}
+        >
+          Zurücksetzen
+        </button>
+        <button
+          type="button"
+          data-testid="tooly-save"
+          disabled={busy}
+          onClick={() => void apply(draft, 'Einstellungen gespeichert.')}
+          className="rounded-md px-3 py-1.5 text-xs font-semibold"
+          style={{ backgroundColor: 'var(--zone-a-accent)', color: 'var(--text-on-accent, #fff)' }}
+        >
+          Einstellungen speichern
+        </button>
+      </div>
+
+      {message && (
+        <p className="text-[11px]" role="status" style={{ color: message.tone === 'error' ? 'var(--status-err)' : 'var(--status-ok)' }}>
+          {message.text}
+        </p>
+      )}
+
+      <div className="space-y-2">
+        <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>Ausschlussregeln (Regulärer Ausdruck)</div>
+        {remote.rules.length === 0 && (
+          <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Keine benutzerdefinierten Regeln.</p>
+        )}
+        {remote.rules.map((rule) => (
+          <div key={rule.id} className="flex items-center gap-3 rounded-lg border px-3 py-2" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>{rule.name}</div>
+              <div className="truncate font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>{rule.pattern}</div>
+            </div>
+            <StudioSwitch checked={rule.enabled} onChange={(v) => toggleRule(rule.id, v)} label={`Regel ${rule.name} aktiv`} />
+            <button type="button" onClick={() => removeRule(rule.id)} className="rounded-md border px-2 py-1 text-[11px]" style={{ borderColor: 'var(--border-hairline)', color: 'var(--text-muted)' }}>
+              Entfernen
+            </button>
+          </div>
+        ))}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_2fr_auto]">
+          <input
+            data-testid="tooly-rule-name"
+            type="text"
+            placeholder="Name, z. B. API-Token"
+            value={ruleDraft.name}
+            onChange={(e) => setRuleDraft({ ...ruleDraft, name: e.target.value })}
+            className="rounded-md border px-2 py-1.5 text-xs"
+            style={{ ...fieldStyle, color: 'var(--text-primary)' }}
+          />
+          <input
+            data-testid="tooly-rule-pattern"
+            type="text"
+            placeholder="Muster, z. B. ^sk-[A-Za-z0-9]{20,}$"
+            value={ruleDraft.pattern}
+            onChange={(e) => setRuleDraft({ ...ruleDraft, pattern: e.target.value })}
+            className="rounded-md border px-2 py-1.5 font-mono text-xs"
+            style={{ ...fieldStyle, color: 'var(--text-primary)' }}
+          />
+          <button
+            type="button"
+            data-testid="tooly-rule-add"
+            disabled={busy}
+            onClick={() => void addRule()}
+            className="rounded-md border px-3 py-1.5 text-xs"
+            style={{ borderColor: 'var(--border-hairline)', color: 'var(--text-primary)' }}
+          >
+            Regel hinzufügen
+          </button>
+        </div>
+        <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          Passwortmanager-Einträge (Hinweis <code>x-kde-passwordManagerHint</code>) werden immer ausgeschlossen und können nicht abgeschaltet werden.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+
 export function SettingsPage({
   settings,
+  toolyEngine,
   onUpdateSettings,
   onResetSettings,
   documents,
@@ -1032,6 +1290,8 @@ export function SettingsPage({
               )}
             </div>
           </section>
+
+          {toolyEngine?.available ? <ToolyEngineSection engine={toolyEngine} /> : null}
 
           {/* SECTION 3: Clipboard Behavior & CopyQ Rules */}
           <section className="space-y-4">

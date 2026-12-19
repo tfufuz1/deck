@@ -80,6 +80,8 @@ export const tooly = {
   listEntries: () => invoke<ToolyEntry[]>('list_entries'),
   status: () => invoke<ToolyStatus>('get_status'),
   copyEntry: (id: number) => invoke<void>('copy_entry', { id }),
+  /** Setzt beliebigen Text in die Zwischenablage. Der Verlauf bleibt unverändert. */
+  copyText: (text: string) => invoke<void>('copy_text', { text }),
   deleteEntry: (id: number) => invoke<void>('delete_entry', { id }),
   setPinned: (id: number, pinned: boolean) => invoke<void>('set_pinned', { id, pinned }),
   clearHistory: () => invoke<void>('clear_history'),

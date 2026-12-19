@@ -42,6 +42,18 @@ pub fn get_status(state: Shared<'_>) -> WatchStatus {
     lock(&state.status).clone()
 }
 
+/// Setzt beliebigen Text (z. B. aus dem Editor) als Zwischenablage. Der Verlauf bleibt unverändert,
+/// der Watcher ignoriert diesen Schreibvorgang.
+#[tauri::command]
+pub fn copy_text(state: Shared<'_>, text: String) -> Result<(), String> {
+    lock(&state.tracker).mark_written(&text);
+    if let Err(msg) = clipboard::write_text(&text) {
+        lock(&state.tracker).reset();
+        return Err(msg);
+    }
+    Ok(())
+}
+
 /// Legt einen gespeicherten Eintrag wieder in die Zwischenablage und zieht ihn nach oben.
 #[tauri::command]
 pub fn copy_entry(app: AppHandle, state: Shared<'_>, id: u64) -> Result<(), String> {
