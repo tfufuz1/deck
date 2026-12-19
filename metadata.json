@@ -2,5 +2,5 @@
   "name": "ContextDeck Studio",
   "description": "Lokale Dokumenten-, Zwischenablage- und KI-Agenten-Konfigurationssuite mit automatischer Formaterkennung, OKLCH-Tag-Differenzierung, Secret-Scanner, Token-Budgetierung und Governance-Tresor.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

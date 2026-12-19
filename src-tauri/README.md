@@ -4,7 +4,7 @@ Der Motor hinter dem Fenster. Er übernimmt, was die WebView unter Wayland nicht
 
 | Modul | Aufgabe | Technik |
 | --- | --- | --- |
-| `clipboard.rs` | Zwischenablage lesen, überwachen, schreiben | `wl-clipboard-rs` → `ext-data-control-v1` (KWin), Fallback `wlr-data-control` |
+| `clipboard.rs` | Zwischenablage lesen, überwachen, schreiben | `wl-clipboard-rs` → `ext-data-control-v1` (KWin), Fallback `wlr-data-control`; `Tracker` trifft die Entscheidungen |
 | `shortcut.rs` | globaler Kurzbefehl | XDG-Portal `GlobalShortcuts` (`ashpd`) |
 | `rules.rs` | Ausschlussregeln | MIME-Hinweis für Passwortmanager (fest), Regex-Muster (frei) |
 | `history.rs` | Verlauf | Deduplizierung per SHA-256, Anheften, atomare Speicherung (0600) |
@@ -68,6 +68,19 @@ Dieser Schutz ist fest eingebaut und lässt sich nicht abschalten.
 
 Regeln nach Fensternamen gibt es bewusst nicht. Unter Wayland kann ein Programm den aktiven Fensternamen nicht abfragen.
 
+### Release-Paket
+
+```bash
+bun run tauri build --bundles deb   # erzeugt src-tauri/target/release/bundle/deb/Tooly_*.deb
+sudo apt install ./src-tauri/target/release/bundle/deb/Tooly_*.deb
+```
+
+## Frontend-Brücke
+
+`src/core/toolyBridge.ts` ist die typisierte Schnittstelle zum Backend: Befehle (`tooly.snapshot()`,
+`tooly.copyEntry(id)`, `tooly.updateSettings(...)` …) und Ereignisse (`onToolyHistoryChanged`, `onToolyStatus`,
+`onToolySkipped`). `isToolyAvailable()` ist im Browser `false`. Die Oberfläche bindet die Brücke noch nicht ein.
+
 ## Tests
 
 ```bash
@@ -75,6 +88,9 @@ cd src-tauri
 cargo test                                   # Unit-Tests (Regeln, Verlauf, Einstellungen)
 cargo clippy --all-targets                   # Lint
 ```
+
+Die Entscheidungslogik (`Tracker`: neu, bekannt, Passwort-Hinweis, Regel, Leerzeichen, Übergröße, eigener Schreibvorgang)
+ist vollständig durch Unit-Tests abgedeckt.
 
 Die Wayland-Integrationstests brauchen einen laufenden Compositor und `wl-clipboard`:
 
@@ -89,7 +105,9 @@ noch nicht gelaufen. Das ist der erste Test auf dem Zielrechner.
 ## Bekannte Grenzen (Stand dieses Commits)
 
 - **Abfragebasierte Überwachung:** Die Zwischenablage wird alle `pollIntervalMs` (Standard 400 ms) gelesen.
-  Ein ereignisgesteuerter Betrieb würde die Protokollbindung direkt ansprechen. Das ist ein späterer Schritt.
+  Ein Lesevorgang hat ein Zeitlimit von 2 s. Antwortet die Quell-App nicht, bleibt genau ein Lesevorgang offen,
+  und der Status meldet das. Ein ereignisgesteuerter Betrieb direkt über `ext-data-control-v1` ist nicht umgesetzt.
+  Er ließe sich auf dem Test-Compositor (Sway, nur wlr) nicht prüfen.
 - **Nur Text:** Bilder und andere Formate werden ignoriert.
 - **Automatisches Einfügen** ist nicht enthalten. Standard: Tooly setzt den Eintrag in die Zwischenablage, Strg+V
   macht der Nutzer. Eine Variante über das RemoteDesktop-Portal (libei) ist als Zusatz vorgesehen.

@@ -164,15 +164,6 @@ export function buildTokenBudgetReport(content: string): TokenBudgetReport {
       pricePer1M: 5.0,
       cliffMultiplier: 2.0,
     },
-    {
-      modelId: 'gemini-2.5-pro',
-      modelName: 'Gemini 2.5 Pro',
-      provider: 'Google',
-      factor: 0.98,
-      contextLimit: 1_000_000,
-      pricePer1M: 1.25,
-      cliffMultiplier: 2.0,
-    },
   ];
 
   const models: ModelTokenEstimate[] = specs.map((spec) => {
@@ -237,10 +228,10 @@ const PREFIX_SECRET_RULES: PrefixRule[] = [
   },
   {
     ruleId: 'google-api-key',
-    label: 'Google / Gemini API-Schlüssel',
+    label: 'Google API-Schlüssel',
     severity: 'critical',
     regex: /\bAIza[0-9A-Za-z_-]{25,}\b/g,
-    redactionToken: '${GEMINI_API_KEY}',
+    redactionToken: '${GOOGLE_API_KEY}',
   },
   {
     ruleId: 'github-token',

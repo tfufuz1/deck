@@ -7,7 +7,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::clipboard::{self, EVT_HISTORY};
-use crate::history::{digest, now_ms, Entry};
+use crate::history::{now_ms, Entry};
 use crate::rules::RuleSet;
 use crate::settings::{self, Settings};
 use crate::shortcut;
@@ -51,9 +51,9 @@ pub fn copy_entry(app: AppHandle, state: Shared<'_>, id: u64) -> Result<(), Stri
         .ok_or_else(|| "Eintrag nicht gefunden".to_string())?;
 
     // Vor dem Schreiben merken, damit der Watcher diesen Clip nicht als neu erkennt.
-    *lock(&state.last_hash) = Some(digest(&text));
+    lock(&state.tracker).mark_written(&text);
     if let Err(msg) = clipboard::write_text(&text) {
-        *lock(&state.last_hash) = None;
+        lock(&state.tracker).reset();
         return Err(msg);
     }
 

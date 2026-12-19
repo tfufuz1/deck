@@ -8,6 +8,7 @@ use serde::Serialize;
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter};
 
+use crate::clipboard::Tracker;
 use crate::history::History;
 use crate::rules::RuleSet;
 use crate::settings::{self, Settings};
@@ -56,8 +57,8 @@ pub struct AppState {
     pub rules: RwLock<Arc<RuleSet>>,
     pub history: Mutex<History>,
     pub status: Mutex<WatchStatus>,
-    /// Fingerabdruck des zuletzt gesehenen (oder selbst geschriebenen) Clips.
-    pub last_hash: Mutex<Option<[u8; 32]>>,
+    /// Entscheidungszustand des Watchers (zuletzt gesehener Clip, Passwort-Hinweis).
+    pub tracker: Mutex<Tracker>,
     pub shortcut_task: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -73,7 +74,7 @@ impl AppState {
             settings: RwLock::new(settings),
             history: Mutex::new(history),
             status: Mutex::new(WatchStatus::default()),
-            last_hash: Mutex::new(None),
+            tracker: Mutex::new(Tracker::default()),
             shortcut_task: Mutex::new(None),
         }
     }

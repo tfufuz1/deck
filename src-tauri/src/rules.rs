@@ -40,7 +40,7 @@ pub struct Rule {
 
 /// Grund, warum ein Clip nicht im Verlauf landet. Enthält bewusst keinen Inhalt.
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum SkipReason {
     PasswordManagerHint,
     TextRule { rule_id: String, rule_name: String },
@@ -134,6 +134,19 @@ mod tests {
     fn disabled_rule_is_ignored() {
         let set = RuleSet::compile(&[rule("r1", "secret", false)]).unwrap();
         assert_eq!(set.first_match("my secret"), None);
+    }
+
+    #[test]
+    fn skip_reason_serializes_with_camel_case_fields() {
+        let reason = SkipReason::TextRule {
+            rule_id: "r1".into(),
+            rule_name: "Token".into(),
+        };
+        let json = serde_json::to_value(&reason).unwrap();
+        assert_eq!(json["kind"], "textRule");
+        assert_eq!(json["ruleId"], "r1");
+        assert_eq!(json["ruleName"], "Token");
+        assert_eq!(serde_json::to_value(SkipReason::PasswordManagerHint).unwrap()["kind"], "passwordManagerHint");
     }
 
     #[test]

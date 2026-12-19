@@ -172,7 +172,7 @@ describe('AI Analyzers: Token Budget, Cache Linter, Secret Scanner & Prompt Pack
     const prompt = `<documents>User input at {{TIMESTAMP}}</documents>\n<system>Static rules</system>`;
     const report = buildTokenBudgetReport(prompt);
     assert.ok(report.tokensO200k > 5);
-    assert.equal(report.models.length, 4);
+    assert.equal(report.models.length, 3);
     assert.ok(
       report.cacheIssues.some((i) => i.message.includes('Volatiler Wert')),
       'Should flag {{TIMESTAMP}} in prefix',

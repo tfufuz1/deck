@@ -409,8 +409,7 @@ Lokale Arbeitsumgebung für Prompts, Markdown-Dokumente und wiederverwendbare Ba
   "customEndpoint": null,
   "models": [
     "gpt-4.1",
-    "claude-sonnet-4-6",
-    "gemini-2.5-pro"
+    "claude-sonnet-4-6"
   ],
   "thresholds": {
     "maxLatencyMs": 2500,

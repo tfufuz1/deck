@@ -1,9 +1,11 @@
 //! Zwischenablage unter Wayland (KWin / Plasma 6).
 //!
 //! * **Lesen/Überwachen:** `wl-clipboard-rs` spricht `ext-data-control-v1` (KWin) und
-//!   fällt auf `wlr-data-control` zurück. Die Überwachung ist abfragebasiert: MIME-Typen
-//!   und Textinhalt werden in kurzen Abständen gelesen. Gelesen wird nur, was nach den
-//!   Regeln überhaupt gespeichert werden darf. Passwortmanager-Inhalte werden nie gelesen.
+//!   fällt auf `wlr-data-control` zurück. Die Überwachung ist abfragebasiert. Gelesen wird
+//!   nur, was nach den Regeln überhaupt gespeichert werden darf. Passwortmanager-Inhalte
+//!   werden nie gelesen.
+//! * **Entscheidung:** `Tracker` entscheidet rein über Daten (neu / bekannt / ausgeschlossen),
+//!   ohne Seiteneffekte. Dadurch ist die gesamte Logik ohne Compositor testbar.
 //! * **Schreiben:** Ein Thread hält das Auswahlrecht, bis eine andere Anwendung kopiert.
 //! * **Selbst-Erkennung:** Was Tooly selbst schreibt, wird nicht erneut als neuer Clip gespeichert.
 
@@ -16,15 +18,19 @@ use wl_clipboard_rs::copy::{MimeType as CopyMime, Options as CopyOptions, Source
 use wl_clipboard_rs::paste::{self, ClipboardType, MimeType as PasteMime, Seat};
 
 use crate::history::{digest, now_ms};
-use crate::rules::{password_hint_present, SkipReason};
+use crate::rules::{password_hint_present, RuleSet, SkipReason};
 use crate::state::{lock, update_status, AppState};
 
 pub const EVT_HISTORY: &str = "tooly://history-changed";
 pub const EVT_SKIPPED: &str = "tooly://skipped";
 pub const BACKEND_NAME: &str = "wayland (ext-data-control-v1, Fallback wlr-data-control)";
 
+/// Maximale Wartezeit auf einen einzelnen Lesevorgang. Eine Quell-App, die nie in die
+/// Pipe schreibt, darf den Watcher nicht blockieren.
+const READ_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// Ergebnis einer einzelnen Abfrage der Zwischenablage.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Reading {
     /// Zwischenablage ist leer.
     Empty,
@@ -34,6 +40,76 @@ pub enum Reading {
     NonText,
     /// Text, höchstens `max_bytes` lang. `truncated` zeigt an, dass er länger war.
     Text { text: String, truncated: bool },
+}
+
+/// Entscheidung über eine Abfrage. Enthält keine Seiteneffekte.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Decision {
+    /// Kein neuer Inhalt gegenüber der letzten Abfrage.
+    Unchanged,
+    /// Neuer Text, nach den Regeln erlaubt. Soll gespeichert werden.
+    Store(String),
+    /// Neuer Inhalt, aber ausgeschlossen. Der Grund wird dem Frontend gemeldet.
+    Skip(SkipReason),
+    /// Passwortmanager-Hinweis. `first` ist true, wenn er seit dem letzten Clip erstmals auftritt.
+    Hidden { first: bool },
+}
+
+/// Hält den Zustand zwischen zwei Abfragen. Vergleicht über SHA-256, nicht über den Text.
+#[derive(Default)]
+pub struct Tracker {
+    last: Option<[u8; 32]>,
+    hidden_reported: bool,
+}
+
+impl Tracker {
+    /// Merkt sich Inhalt, den Tooly selbst gesetzt hat, damit er nicht als neu gilt.
+    pub fn mark_written(&mut self, text: &str) {
+        self.last = Some(digest(text));
+        self.hidden_reported = false;
+    }
+
+    /// Vergisst den letzten Inhalt. Danach gilt jeder nächste Text wieder als neu.
+    pub fn reset(&mut self) {
+        self.last = None;
+        self.hidden_reported = false;
+    }
+
+    /// Bewertet eine Abfrage und aktualisiert den internen Zustand.
+    pub fn observe(&mut self, reading: Reading, rules: &RuleSet) -> Decision {
+        match reading {
+            Reading::Empty | Reading::NonText => {
+                // Geleert oder kein Text: Derselbe Text kommt später wieder als neu zählen.
+                self.reset();
+                Decision::Unchanged
+            }
+            Reading::Hidden => {
+                // Gleicher Inhalt bleibt unbeachtet, bis der Hinweis verschwindet.
+                self.last = None;
+                let first = !self.hidden_reported;
+                self.hidden_reported = true;
+                Decision::Hidden { first }
+            }
+            Reading::Text { text, truncated } => {
+                self.hidden_reported = false;
+                let fingerprint = digest(&text);
+                if self.last == Some(fingerprint) {
+                    return Decision::Unchanged;
+                }
+                self.last = Some(fingerprint);
+
+                if text.trim().is_empty() {
+                    Decision::Skip(SkipReason::Empty)
+                } else if truncated {
+                    Decision::Skip(SkipReason::TooLarge)
+                } else if let Some(reason) = rules.first_match(&text) {
+                    Decision::Skip(reason)
+                } else {
+                    Decision::Store(text)
+                }
+            }
+        }
+    }
 }
 
 fn is_text_mime(mime: &str) -> bool {
@@ -116,10 +192,38 @@ pub fn write_text(text: &str) -> Result<(), String> {
         .map_err(|_| "Zeitüberschreitung beim Setzen der Zwischenablage".to_string())?
 }
 
+/// Wendet eine Entscheidung auf Verlauf und Frontend an.
+fn apply(app: &AppHandle, state: &AppState, decision: Decision) {
+    match decision {
+        Decision::Unchanged => {}
+        Decision::Store(text) => {
+            let saved = {
+                let mut history = lock(&state.history);
+                history.record(&text, now_ms());
+                history.save(&state.paths.history)
+            };
+            if let Err(e) = saved {
+                eprintln!("tooly: Verlauf konnte nicht gespeichert werden: {e}");
+            }
+            let _ = app.emit(EVT_HISTORY, ());
+        }
+        Decision::Skip(reason) => {
+            let _ = app.emit(EVT_SKIPPED, reason);
+        }
+        Decision::Hidden { first } => {
+            if first {
+                let _ = app.emit(EVT_SKIPPED, SkipReason::PasswordManagerHint);
+            }
+        }
+    }
+}
+
 /// Hintergrundschleife: fragt die Zwischenablage ab und speichert neue Einträge.
+///
+/// Es gibt höchstens einen laufenden Lesevorgang. Antwortet die Quelle nicht, wartet der
+/// Watcher beim nächsten Tick auf denselben Vorgang, statt weitere Threads zu starten.
 pub async fn run_watcher(app: AppHandle, state: Arc<AppState>) {
-    // Lokal: wurde für den aktuellen Hinweis bereits gemeldet?
-    let mut hidden_reported = false;
+    let mut pending: Option<tauri::async_runtime::JoinHandle<Result<Reading, String>>> = None;
 
     loop {
         let (enabled, interval_ms, max_bytes) = {
@@ -129,14 +233,33 @@ pub async fn run_watcher(app: AppHandle, state: Arc<AppState>) {
         tokio::time::sleep(Duration::from_millis(interval_ms)).await;
 
         if !enabled {
-            *lock(&state.last_hash) = None;
-            hidden_reported = false;
+            pending = None;
+            lock(&state.tracker).reset();
             update_status(&app, &state, |st| st.watching = false);
             continue;
         }
 
-        let read = tauri::async_runtime::spawn_blocking(move || read_once(max_bytes)).await;
-        let reading = match read {
+        let mut task = match pending.take() {
+            Some(task) => task,
+            None => tauri::async_runtime::spawn_blocking(move || read_once(max_bytes)),
+        };
+
+        let finished = tokio::time::timeout(READ_TIMEOUT, &mut task).await;
+        let result = match finished {
+            Ok(joined) => joined,
+            Err(_) => {
+                pending = Some(task);
+                update_status(&app, &state, |st| {
+                    st.watching = false;
+                    st.last_error = Some(
+                        "Zwischenablage antwortet nicht (Quell-Anwendung blockiert)".to_string(),
+                    );
+                });
+                continue;
+            }
+        };
+
+        let reading = match result {
             Ok(Ok(reading)) => reading,
             Ok(Err(msg)) => {
                 update_status(&app, &state, |st| {
@@ -158,54 +281,117 @@ pub async fn run_watcher(app: AppHandle, state: Arc<AppState>) {
             st.last_error = None;
         });
 
-        match reading {
-            Reading::Empty | Reading::NonText => {
-                *lock(&state.last_hash) = None;
-                hidden_reported = false;
-            }
-            Reading::Hidden => {
-                // Gleicher Inhalt bleibt unbeachtet, bis der Hinweis verschwindet.
-                *lock(&state.last_hash) = None;
-                if !hidden_reported {
-                    hidden_reported = true;
-                    let _ = app.emit(EVT_SKIPPED, SkipReason::PasswordManagerHint);
-                }
-            }
-            Reading::Text { text, truncated } => {
-                hidden_reported = false;
-                let fingerprint = digest(&text);
-                {
-                    let mut last = lock(&state.last_hash);
-                    if *last == Some(fingerprint) {
-                        continue;
-                    }
-                    *last = Some(fingerprint);
-                }
+        let decision = {
+            let rules = state.rules_snapshot();
+            lock(&state.tracker).observe(reading, &rules)
+        };
+        apply(&app, &state, decision);
+    }
+}
 
-                let reason = if text.trim().is_empty() {
-                    Some(SkipReason::Empty)
-                } else if truncated {
-                    Some(SkipReason::TooLarge)
-                } else {
-                    state.rules_snapshot().first_match(&text)
-                };
+/// Tests der Entscheidungslogik. Laufen ohne Compositor.
+#[cfg(test)]
+mod tracker_tests {
+    use super::*;
+    use crate::rules::Rule;
 
-                if let Some(reason) = reason {
-                    let _ = app.emit(EVT_SKIPPED, reason);
-                    continue;
-                }
-
-                let saved = {
-                    let mut history = lock(&state.history);
-                    history.record(&text, now_ms());
-                    history.save(&state.paths.history)
-                };
-                if let Err(e) = saved {
-                    eprintln!("tooly: Verlauf konnte nicht gespeichert werden: {e}");
-                }
-                let _ = app.emit(EVT_HISTORY, ());
-            }
+    fn text(s: &str) -> Reading {
+        Reading::Text {
+            text: s.to_string(),
+            truncated: false,
         }
+    }
+
+    fn empty_rules() -> RuleSet {
+        RuleSet::compile(&[]).unwrap()
+    }
+
+    #[test]
+    fn new_text_is_stored_once_then_unchanged() {
+        let mut t = Tracker::default();
+        let rules = empty_rules();
+        assert_eq!(t.observe(text("a"), &rules), Decision::Store("a".into()));
+        assert_eq!(t.observe(text("a"), &rules), Decision::Unchanged);
+    }
+
+    #[test]
+    fn returning_to_an_earlier_text_counts_as_new() {
+        let mut t = Tracker::default();
+        let rules = empty_rules();
+        t.observe(text("a"), &rules);
+        t.observe(text("b"), &rules);
+        assert_eq!(t.observe(text("a"), &rules), Decision::Store("a".into()));
+    }
+
+    #[test]
+    fn clearing_the_clipboard_resets_so_same_text_is_stored_again() {
+        let mut t = Tracker::default();
+        let rules = empty_rules();
+        t.observe(text("a"), &rules);
+        assert_eq!(t.observe(Reading::Empty, &rules), Decision::Unchanged);
+        assert_eq!(t.observe(text("a"), &rules), Decision::Store("a".into()));
+    }
+
+    #[test]
+    fn password_hint_is_reported_once_and_resets_last_text() {
+        let mut t = Tracker::default();
+        let rules = empty_rules();
+        t.observe(text("a"), &rules);
+
+        assert_eq!(t.observe(Reading::Hidden, &rules), Decision::Hidden { first: true });
+        assert_eq!(t.observe(Reading::Hidden, &rules), Decision::Hidden { first: false });
+        // Nach dem Hinweis gilt derselbe Text wieder als neu.
+        assert_eq!(t.observe(text("a"), &rules), Decision::Store("a".into()));
+    }
+
+    #[test]
+    fn text_rule_skips_and_still_counts_as_seen() {
+        let rules = RuleSet::compile(&[Rule {
+            id: "tok".into(),
+            name: "Token".into(),
+            enabled: true,
+            pattern: "^sk-".into(),
+        }])
+        .unwrap();
+        let mut t = Tracker::default();
+        let d = t.observe(text("sk-abc123"), &rules);
+        assert!(matches!(d, Decision::Skip(SkipReason::TextRule { .. })));
+        // Derselbe ausgeschlossene Text wird nicht erneut gemeldet.
+        assert_eq!(t.observe(text("sk-abc123"), &rules), Decision::Unchanged);
+    }
+
+    #[test]
+    fn whitespace_only_and_truncated_are_skipped() {
+        let mut t = Tracker::default();
+        let rules = empty_rules();
+        assert_eq!(t.observe(text("   \n "), &rules), Decision::Skip(SkipReason::Empty));
+        let big = Reading::Text {
+            text: "x".repeat(10),
+            truncated: true,
+        };
+        assert_eq!(t.observe(big, &rules), Decision::Skip(SkipReason::TooLarge));
+    }
+
+    #[test]
+    fn self_written_text_is_not_stored_again() {
+        let mut t = Tracker::default();
+        let rules = empty_rules();
+        t.mark_written("aus dem Verlauf kopiert");
+        assert_eq!(
+            t.observe(text("aus dem Verlauf kopiert"), &rules),
+            Decision::Unchanged
+        );
+        // Ein anderer Text wird danach normal gespeichert.
+        assert_eq!(t.observe(text("neu"), &rules), Decision::Store("neu".into()));
+    }
+
+    #[test]
+    fn non_text_resets_and_is_ignored() {
+        let mut t = Tracker::default();
+        let rules = empty_rules();
+        t.observe(text("a"), &rules);
+        assert_eq!(t.observe(Reading::NonText, &rules), Decision::Unchanged);
+        assert_eq!(t.observe(text("a"), &rules), Decision::Store("a".into()));
     }
 }
 
